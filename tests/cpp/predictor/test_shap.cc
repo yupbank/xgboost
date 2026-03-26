@@ -381,6 +381,48 @@ TEST(Predictor, QuadratureShapPrototypeMatchesTreeShapCPU) {
   CheckShapAdditivity(kRows, kCols, quadrature_shap, margin_predt);
 }
 
+TEST(Predictor, V5ShapMatchesTreeShapCPU) {
+  Context ctx;
+  size_t constexpr kRows = 256;
+  size_t constexpr kCols = 10;
+
+  auto dmat = RandomDataGenerator(kRows, kCols, 0.0).Device(ctx.Device()).GenerateDMatrix();
+  SetLabels(dmat.get(), 1);
+
+  auto args = BaseParams(&ctx, "binary:logistic", "6");
+  args.emplace_back("tree_method", "exact");
+
+  std::shared_ptr<DMatrix> p_dmat{dmat.get(), [](DMatrix*) {}};
+  std::unique_ptr<Learner> learner{Learner::Create({p_dmat})};
+  learner->SetParams(args);
+  learner->Configure();
+  for (size_t i = 0; i < 3; ++i) {
+    learner->UpdateOneIter(i, p_dmat);
+  }
+
+  HostDeviceVector<float> margin_predt;
+  learner->Predict(p_dmat, true, &margin_predt, 0, 0, false, false, false, false, false);
+
+  LearnerModelParam mparam;
+  auto gbtree = LoadGBTreeModel(learner.get(), dmat->Ctx(), args, &mparam);
+
+  HostDeviceVector<float> treeshap;
+  interpretability::ShapValues(dmat->Ctx(), p_dmat.get(), &treeshap, *gbtree, 0, nullptr, 0, 0);
+
+  HostDeviceVector<float> v5_shap;
+  interpretability::cpu_impl::V5ShapValues(dmat->Ctx(), p_dmat.get(), &v5_shap, *gbtree, 0,
+                                           nullptr, 10);
+
+  auto const& h_treeshap = treeshap.ConstHostVector();
+  auto const& h_v5 = v5_shap.ConstHostVector();
+  ASSERT_EQ(h_treeshap.size(), h_v5.size());
+  for (size_t i = 0; i < h_treeshap.size(); ++i) {
+    EXPECT_NEAR(h_treeshap[i], h_v5[i], 1e-4f);
+  }
+
+  CheckShapAdditivity(kRows, kCols, v5_shap, margin_predt);
+}
+
 TEST(Predictor, QuadratureShapSelectorMatchesTreeShapCPU) {
   Context ctx;
   size_t constexpr kRows = 256;
