@@ -749,7 +749,7 @@ class CPUPredictor : public Predictor {
   void Configure(Args const &cfg) override {
     for (auto const &kv : cfg) {
       if (kv.first == "shap_algorithm") {
-        CHECK(kv.second == "treeshap" || kv.second == "quadratureshap")
+        CHECK(kv.second == "treeshap" || kv.second == "quadratureshap" || kv.second == "v5shap")
             << "Unknown SHAP algorithm: " << kv.second;
         shap_algorithm_ = kv.second;
       } else if (kv.first == "quadratureshap_points") {
@@ -895,6 +895,10 @@ class CPUPredictor : public Predictor {
       interpretability::cpu_impl::QuadratureShapValues(this->ctx_, p_fmat, out_contribs, model,
                                                        ntree_limit, tree_weights,
                                                        quadrature_shap_points_);
+    } else if (shap_algorithm_ == "v5shap" && condition == 0 && condition_feature == 0) {
+      interpretability::cpu_impl::V5ShapValues(this->ctx_, p_fmat, out_contribs, model,
+                                                ntree_limit, tree_weights,
+                                                quadrature_shap_points_);
     } else {
       interpretability::ShapValues(this->ctx_, p_fmat, out_contribs, model, ntree_limit,
                                    tree_weights, condition, condition_feature);
